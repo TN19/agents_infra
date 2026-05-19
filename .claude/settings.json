@@ -5,7 +5,20 @@
       "Read(//c/Users/__TRACKED_VAR__/AppData/Local/**)",
       "Bash(chmod +x check-ollama.sh)",
       "Bash(./check-ollama.sh)",
-      "Bash(chmod +x post-ollama-setup.sh)"
+      "Bash(chmod +x post-ollama-setup.sh)",
+      "Bash(git commit -m ' *)",
+      "Bash(git commit -m 'docs\\(guide\\): add START_HERE quick reference guide *)",
+      "Bash(./post-ollama-setup.sh)",
+      "Bash(powershell.exe -NoProfile -Command \"& { Start-Process -FilePath '$\\(cygpath -w \"$\\(pwd\\)/OllamaSetup.exe\"\\)' -Wait }\")",
+      "Bash(tee ollama-install.log)",
+      "Bash(tsx src/scripts/index-codebase.ts)",
+      "Bash(npx tsx *)",
+      "Bash(node --loader tsx src/scripts/index-codebase.ts)",
+      "Bash(node dist/scripts/index-codebase.js)",
+      "Bash(curl -s http://localhost:11434/api/tags)",
+      "Bash(node test-index.js)",
+      "Bash(npm ls *)",
+      "Bash(npm uninstall *)"
     ]
   }
 }

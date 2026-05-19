@@ -1,8 +1,10 @@
 import { parse } from '@babel/parser';
-import traverse, { NodePath } from '@babel/traverse';
+import traverseImport, { NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { readFileSync } from 'fs';
 import type { ASTNode } from '../types/index.js';
+
+const traverse = (traverseImport as any).default || traverseImport;
 
 export class ASTParser {
   parseFile(filePath: string): ASTNode[] {

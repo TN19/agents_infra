@@ -9,7 +9,9 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "lint": "eslint src --ext .ts",
-    "test": "node --test"
+    "test": "node --test",
+    "index-codebase": "tsx src/scripts/index-codebase.ts",
+    "search": "tsx src/scripts/search-embeddings.ts"
   },
   "keywords": [
     "ai",
@@ -35,6 +37,9 @@
     "@babel/traverse": "^7.26.5",
     "@babel/types": "^7.29.0",
     "better-sqlite3": "^11.8.1",
-    "sqlite-vss": "^0.1.2"
+    "sqlite-vec": "^0.1.6"
+  },
+  "optionalDependencies": {
+    "sqlite-vss-windows-x64": "*"
   }
 }

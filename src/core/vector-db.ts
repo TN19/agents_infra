@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import * as vss from 'sqlite-vss';
+import * as sqliteVec from 'sqlite-vec';
 import type { EmbeddingRecord } from '../types/index.js';
 
 export class VectorDB {
@@ -7,7 +7,7 @@ export class VectorDB {
 
   constructor(dbPath = './data/embeddings.db') {
     this.db = new Database(dbPath);
-    vss.load(this.db);
+    sqliteVec.load(this.db);
     this.initialize();
   }
 
@@ -17,52 +17,53 @@ export class VectorDB {
         id TEXT PRIMARY KEY,
         file_path TEXT NOT NULL,
         content TEXT NOT NULL,
-        metadata TEXT
+        metadata TEXT,
+        embedding BLOB
       );
 
-      CREATE VIRTUAL TABLE IF NOT EXISTS vss_embeddings USING vss0(
-        embedding(768)
-      );
+      CREATE INDEX IF NOT EXISTS idx_file_path ON code_embeddings(file_path);
     `);
   }
 
   insert(record: EmbeddingRecord): void {
-    const insertData = this.db.prepare(`
-      INSERT OR REPLACE INTO code_embeddings (id, file_path, content, metadata)
-      VALUES (?, ?, ?, ?)
+    const stmt = this.db.prepare(`
+      INSERT OR REPLACE INTO code_embeddings (id, file_path, content, metadata, embedding)
+      VALUES (?, ?, ?, ?, ?)
     `);
 
-    insertData.run(
+    const embeddingBlob = Buffer.from(record.embedding.buffer);
+
+    stmt.run(
       record.id,
       record.filePath,
       record.content,
-      JSON.stringify(record.metadata)
+      JSON.stringify(record.metadata),
+      embeddingBlob
     );
-
-    const insertVSS = this.db.prepare(`
-      INSERT OR REPLACE INTO vss_embeddings (rowid, embedding)
-      VALUES ((SELECT rowid FROM code_embeddings WHERE id = ?), ?)
-    `);
-
-    insertVSS.run(record.id, Buffer.from(record.embedding.buffer));
   }
 
   search(queryEmbedding: Float32Array, limit = 5): EmbeddingRecord[] {
+    const queryBlob = Buffer.from(queryEmbedding.buffer);
+
     const stmt = this.db.prepare(`
-      SELECT ce.id, ce.file_path, ce.content, ce.metadata
-      FROM code_embeddings ce
-      INNER JOIN vss_embeddings ve ON ce.rowid = ve.rowid
-      WHERE vss_search(ve.embedding, ?)
-      ORDER BY vss_distance(ve.embedding, ?)
+      SELECT
+        id,
+        file_path,
+        content,
+        metadata,
+        vec_distance_cosine(embedding, ?) as distance
+      FROM code_embeddings
+      WHERE embedding IS NOT NULL
+      ORDER BY distance ASC
       LIMIT ?
     `);
 
-    const buffer = Buffer.from(queryEmbedding.buffer);
-    const results = stmt.all(buffer, buffer, limit) as Array<{
+    const results = stmt.all(queryBlob, limit) as Array<{
       id: string;
       file_path: string;
       content: string;
       metadata: string;
+      distance: number;
     }>;
 
     return results.map(row => ({
