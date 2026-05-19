@@ -1,99 +1,143 @@
 # Agents Infrastructure
 
-Local autonomous AI indexing and automation infrastructure with zero-token embeddings.
+Local AI agent infrastructure for token-efficient code automation. Uses Ollama embeddings (free) + SQLite vector search to locate files semantically instead of scanning, AST injection for precise code changes, and a task queue for autonomous execution.
 
 ## Architecture
 
-### Agent Topology (Strict Separation)
+```
+task.json (tasks/pending/)
+    │
+    ▼
+[Detailer]  queries VectorDB → infers TechnicalRequirements → suggestedStructure
+    │
+    ▼
+[Planner]   queries VectorDB → reads targetFile + dependency signatures → CodeContext
+    │
+    ▼
+[Worker]    writes code (from task.content, or scaffold, or AST injection)
+    │
+    ▼
+[Verifier]  lint → line limit → tests → update embeddings → git commit
+    │
+    ▼
+task.json → tasks/done/   (or tasks/failed/ on error)
+```
 
-1. **Planner Agent** - AST graph mapper, context builder
-   - ❌ PROHIBITED: Cannot write/modify code
-   - ✅ ALLOWED: Read files, analyze AST, build context
+### Agent boundaries
 
-2. **Worker Agent** - Code executor
-   - ❌ PROHIBITED: Cannot search files or decide scope
-   - ✅ ALLOWED: Write/edit code within given scope
+| Agent    | Read files | Write files | Query VectorDB | Update VectorDB |
+|----------|:---:|:---:|:---:|:---:|
+| Detailer | ✓  | ✗  | ✓  | ✗  |
+| Planner  | ✓  | ✗  | ✓  | ✗  |
+| Worker   | ✗  | ✓  | ✗  | ✗  |
+| Verifier | ✓  | ✗  | ✗  | ✓  |
 
-3. **Verifier Agent** - QA and embedding refresher
-   - ❌ PROHIBITED: Cannot fix code errors
-   - ✅ ALLOWED: Run linters, check limits, update embeddings
-
-### Architectural Triggers
-
-Files are created/split only when:
-- **Volume Trigger**: File exceeds 150 lines
-- **Isolation Trigger**: Pure utility needed
-- **Coupling Trigger**: More than 4 imports
+Full rules: `rules/global.md` and `rules/agents/`.
 
 ## Setup
 
-### 1. Install Ollama
+### 1. Ollama (one-time)
 
 ```bash
-# Download and install
-curl -Lo OllamaSetup.exe https://ollama.com/download/OllamaSetup.exe
-./OllamaSetup.exe
-
-# Pull embedding model
+# install from https://ollama.com/download
+ollama serve
 ollama pull nomic-embed-text
 ```
 
-### 2. Start Ollama Service
-
-```bash
-ollama serve
-```
-
-### 3. Install Dependencies
+### 2. Dependencies
 
 ```bash
 npm install
 ```
 
-### 4. Build
+### 3. Index the codebase
 
 ```bash
-npm run build
+npm run index-codebase
 ```
 
-### 5. Run Demo
-
-```bash
-npm run dev
-```
+This generates embeddings for every function and class in `src/`, stores them in `data/embeddings.db`, skips unchanged files (hash-based), and removes orphans for deleted files.
 
 ## Usage
 
-Create a `task.json`:
+### Create a task
+
+Create a JSON file in `tasks/pending/`:
 
 ```json
 {
   "id": "task-001",
   "type": "create",
-  "targetFile": "./src/my-module.ts",
-  "description": "Create authentication module",
-  "dependencies": ["./src/utils/crypto.ts"],
+  "priority": "high",
+  "targetFile": "./src/services/auth-service.ts",
+  "description": "Create JWT authentication service",
+  "dependencies": [],
   "maxLines": 150
 }
 ```
 
-Execute:
+See `tasks/examples/` for all task types (`create`, `update`, `refactor`, `delete`).
+
+### Run
 
 ```typescript
-import { AgentOrchestrator } from './index.js';
+import { AgentOrchestrator } from './src/index.js';
+
 const orchestrator = new AgentOrchestrator();
-await orchestrator.executeTask(task);
+await orchestrator.processNext(); // picks next from tasks/pending/
 ```
 
-## Git Protocol
+Or directly:
 
-- Pre-task: `git status` (must be clean)
-- Post-task: `git diff --stat` (validate impact)
-- Commit only after Verifier passes
-- Format: `feat(module): description (Task #ID)`
+```typescript
+await orchestrator.executeTask(task); // without queue file management
+```
 
-## Cost Model
+### Task fields
 
-- **Ollama embeddings**: Local, zero API cost
-- **SQLite-VSS**: Local, zero storage cost
-- **AST parsing**: Local, zero compute cost
+| Field | Required | Description |
+|---|---|---|
+| `id` | yes | unique identifier |
+| `type` | yes | `create` \| `update` \| `refactor` \| `delete` |
+| `targetFile` | yes | relative path to the file |
+| `description` | yes | what to do (used for embedding query) |
+| `content` | no | exact code to write; worker generates scaffold if absent |
+| `dependencies` | no | files whose signatures the Planner should load |
+| `maxLines` | no | line limit for this file (default 150) |
+| `priority` | no | `low` \| `medium` \| `high` |
+
+### Task lifecycle
+
+```
+tasks/pending/   → (orchestrator picks up)
+tasks/in_progress/ → (while executing)
+tasks/done/      → completedAt timestamp added
+tasks/failed/    → failureReason added; retry with orchestrator.queue.retry('task-id')
+```
+
+## Commands
+
+```bash
+npm run index-codebase   # index src/ into vector DB (incremental)
+npm run search "query"   # semantic search in vector DB
+npm run build            # compile TypeScript
+npm run lint             # ESLint
+npm run dev              # run src/demo.ts with tsx watch
+```
+
+## File limits
+
+- Max 150 non-comment lines per file
+- Max 4 import statements per file
+
+Planner emits `[ARCH]` warnings when these would be exceeded. Verifier blocks the commit if they are.
+
+## Cost
+
+Everything runs locally. Zero external API cost.
+
+| Component | Tool | Cost |
+|---|---|---|
+| Embeddings | Ollama (nomic-embed-text) | $0 |
+| Vector DB | SQLite + sqlite-vec | $0 |
+| AST parsing | @babel/parser | $0 |
