@@ -1,0 +1,9 @@
+{
+  "id": "task-003",
+  "type": "refactor",
+  "priority": "low",
+  "targetFile": "./src/core/vector-db.ts",
+  "description": "Extract search logic into a dedicated SearchEngine class to reduce coupling",
+  "dependencies": [],
+  "maxLines": 150
+}

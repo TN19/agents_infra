@@ -1,0 +1,10 @@
+{
+  "id": "task-004",
+  "type": "create",
+  "priority": "high",
+  "targetFile": "./src/utils/logger.ts",
+  "description": "Create a structured logger utility",
+  "dependencies": [],
+  "maxLines": 80,
+  "content": "export type LogLevel = 'debug' | 'info' | 'warn' | 'error';\n\nexport class Logger {\n  constructor(private readonly prefix: string) {}\n\n  debug(msg: string, meta?: unknown): void { this.log('debug', msg, meta); }\n  info(msg: string, meta?: unknown): void  { this.log('info',  msg, meta); }\n  warn(msg: string, meta?: unknown): void  { this.log('warn',  msg, meta); }\n  error(msg: string, meta?: unknown): void { this.log('error', msg, meta); }\n\n  private log(level: LogLevel, msg: string, meta?: unknown): void {\n    const ts = new Date().toISOString();\n    const line = `[${ts}] [${level.toUpperCase()}] [${this.prefix}] ${msg}`;\n    if (meta !== undefined) console.log(line, meta);\n    else console.log(line);\n  }\n}\n"
+}

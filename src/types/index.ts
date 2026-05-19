@@ -5,6 +5,23 @@ export interface Task {
   description: string;
   dependencies?: string[];
   maxLines?: number;
+  priority?: 'low' | 'medium' | 'high';
+  status?: 'pending' | 'in_progress' | 'done' | 'failed';
+  content?: string; // code to write explicitly; worker generates scaffold if absent
+}
+
+export interface TechnicalRequirement {
+  type: 'function' | 'class' | 'interface' | 'import';
+  name: string;
+  signature?: string;
+  description: string;
+}
+
+export interface DetailedPlan {
+  task: Task;
+  requirements: TechnicalRequirement[];
+  similarFiles: Array<{ filePath: string; relevantNodes: string[] }>;
+  suggestedStructure: string;
 }
 
 export interface ASTNode {
@@ -24,19 +41,20 @@ export interface CodeContext {
     filePath: string;
     signatures: string[];
   }>;
+  similarPatterns?: Array<{ filePath: string; relevantNodes: string[] }>;
 }
 
 export interface EmbeddingRecord {
   id: string;
   filePath: string;
   content: string;
-  embedding: Float32Array;
+  embedding?: Float32Array; // not populated in search results
   metadata: Record<string, unknown>;
 }
 
 export interface AgentResult {
   success: boolean;
-  agentType: 'planner' | 'worker' | 'verifier';
+  agentType: 'planner' | 'worker' | 'verifier' | 'detailer';
   output?: unknown;
   error?: string;
   metrics?: {

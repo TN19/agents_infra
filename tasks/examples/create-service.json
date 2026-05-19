@@ -1,0 +1,11 @@
+{
+  "id": "task-001",
+  "type": "create",
+  "priority": "high",
+  "targetFile": "./src/services/auth-service.ts",
+  "description": "Create authentication service with JWT token generation and validation",
+  "dependencies": [
+    "./src/core/ollama-client.ts"
+  ],
+  "maxLines": 150
+}

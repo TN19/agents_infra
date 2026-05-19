@@ -1,0 +1,9 @@
+{
+  "id": "task-002",
+  "type": "update",
+  "priority": "medium",
+  "targetFile": "./src/agents/planner.ts",
+  "description": "Add caching layer to avoid re-querying VectorDB for identical task descriptions",
+  "dependencies": [],
+  "maxLines": 150
+}
