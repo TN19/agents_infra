@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la \"/c/Users/$USER/AppData/Local/Programs/\" | grep -i ollama || echo \"Instalação ainda em andamento ou não concluída\")",
+      "Read(//c/Users/__TRACKED_VAR__/AppData/Local/**)",
+      "Bash(chmod +x check-ollama.sh)",
+      "Bash(./check-ollama.sh)",
+      "Bash(chmod +x post-ollama-setup.sh)"
+    ]
+  }
+}

@@ -5,7 +5,19 @@
       "Bash(npm install *)",
       "Bash(npm run *)",
       "Bash(git init *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(./OllamaSetup.exe /S)",
+      "Bash(start OllamaSetup.exe)",
+      "Bash(where ollama *)",
+      "Bash(powershell.exe -ExecutionPolicy Bypass -Command \"Start-Process -FilePath '$\\(pwd\\)/OllamaSetup.exe' -Wait -NoNewWindow\")",
+      "Bash(mkdir -p data && ls -la data/)",
+      "Bash(cygpath -w \"$\\(pwd\\)/OllamaSetup.exe\")",
+      "Bash(powershell.exe -Command 'Start-Process -FilePath '\\\\''__TRACKED_VAR__'\\\\'' -Wait')",
+      "Bash(cmd.exe /c \"start /wait OllamaSetup.exe\")"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\tingweichang_v\\Desktop\\code\\agents_infra\\data"
     ]
   }
 }
