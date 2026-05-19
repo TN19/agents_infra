@@ -7,3 +7,10 @@ dist/
 .env
 .DS_Store
 OllamaSetup.exe
+
+# task lifecycle folders are transient — git log is the record
+tasks/done/
+tasks/in_progress/
+tasks/failed/
+# history log is local-only too
+tasks/history.jsonl

@@ -62,7 +62,22 @@ This generates embeddings for every function and class in `src/`, stores them in
 
 ### Create a task
 
-Create a JSON file in `tasks/pending/`:
+Create a JSON file in `tasks/pending/` following the naming convention:
+
+```
+task-{NNN}-{what-it-does}.json
+```
+
+The `NNN` prefix (zero-padded) controls execution order — files are sorted alphabetically, so `task-001` always runs before `task-002`.
+
+```
+tasks/pending/
+  task-001-create-auth-service.json    ← runs first
+  task-002-update-planner-cache.json   ← runs second
+  task-003-refactor-vector-db.json     ← runs third
+```
+
+Example file content:
 
 ```json
 {
@@ -109,10 +124,20 @@ await orchestrator.executeTask(task); // without queue file management
 ### Task lifecycle
 
 ```
-tasks/pending/   → (orchestrator picks up)
-tasks/in_progress/ → (while executing)
-tasks/done/      → completedAt timestamp added
-tasks/failed/    → failureReason added; retry with orchestrator.queue.retry('task-id')
+tasks/pending/     → orchestrator picks up the first file (alphabetical)
+tasks/in_progress/ → moved here while executing (auto-cleaned after)
+tasks/failed/      → moved here on error; retry with queue.retry('task-id')
+tasks/history.jsonl → one line appended per completed task (git commit hash included)
+```
+
+Completed tasks are **deleted** after execution — the git log is the permanent record.
+`tasks/done/`, `in_progress/`, `failed/`, and `history.jsonl` are all gitignored (local only).
+
+To clean up old failed tasks (default: older than 7 days):
+
+```typescript
+orchestrator.queue.purgeOldFailed();        // 7-day default
+orchestrator.queue.purgeOldFailed(3);       // custom threshold
 ```
 
 ## Commands

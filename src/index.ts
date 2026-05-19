@@ -37,8 +37,9 @@ export class AgentOrchestrator {
 
     try {
       await this.executeTask(next.task);
-      this.queue.markDone(inProgress);
-      console.log('[ORCHESTRATOR] Task done:', next.task.id, '→ tasks/done/');
+      const commit = this.lastCommitHash();
+      this.queue.markDone(inProgress, commit);
+      console.log('[ORCHESTRATOR] Task done:', next.task.id, '→ history.jsonl');
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -144,6 +145,14 @@ export class AgentOrchestrator {
       console.log('[ORCHESTRATOR] Committed:', msg);
     } catch (error: any) {
       console.warn('[ORCHESTRATOR] Git commit skipped:', error.message);
+    }
+  }
+
+  private lastCommitHash(): string {
+    try {
+      return execSync('git rev-parse --short HEAD', { stdio: 'pipe' }).toString().trim();
+    } catch {
+      return '';
     }
   }
 }
