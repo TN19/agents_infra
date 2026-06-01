@@ -18,7 +18,19 @@
       "Bash(curl -s http://localhost:11434/api/tags)",
       "Bash(node test-index.js)",
       "Bash(npm ls *)",
-      "Bash(npm uninstall *)"
+      "Bash(npm uninstall *)",
+      "Read(//c/Users/tingweichang_v/.claude/**)",
+      "PowerShell(claude config list 2>&1)",
+      "PowerShell($env:ANTHROPIC_API_KEY; $env:AWS_ACCESS_KEY_ID; $env:CLAUDE_CODE_USE_BEDROCK; $env:AWS_REGION; $env:ANTHROPIC_AUTH_TOKEN)",
+      "PowerShell($env:ANTHROPIC_API_KEY)",
+      "PowerShell($env:AWS_ACCESS_KEY_ID)",
+      "PowerShell($env:CLAUDE_CODE_USE_BEDROCK)",
+      "PowerShell($env:AWS_REGION)",
+      "PowerShell($env:ANTHROPIC_AUTH_TOKEN)",
+      "PowerShell(claude --version 2>&1)"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\tingweichang_v\\.claude"
     ]
   }
 }

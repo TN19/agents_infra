@@ -14,7 +14,13 @@
       "Bash(mkdir -p data && ls -la data/)",
       "Bash(cygpath -w \"$\\(pwd\\)/OllamaSetup.exe\")",
       "Bash(powershell.exe -Command 'Start-Process -FilePath '\\\\''__TRACKED_VAR__'\\\\'' -Wait')",
-      "Bash(cmd.exe /c \"start /wait OllamaSetup.exe\")"
+      "Bash(cmd.exe /c \"start /wait OllamaSetup.exe\")",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\tingweichang_v\\\\Desktop\\\\code\\\\agents_infra\" -Recurse -Force)",
+      "Bash(Select-Object FullName)",
+      "Bash(Sort-Object FullName)",
+      "Bash(xargs wc -l)",
+      "Bash(npx tsc *)",
+      "Bash(git config *)"
     ],
     "additionalDirectories": [
       "C:\\Users\\tingweichang_v\\Desktop\\code\\agents_infra\\data"

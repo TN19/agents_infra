@@ -1,168 +1,114 @@
 # Agents Infrastructure
 
-Local AI agent infrastructure for token-efficient code automation. Uses Ollama embeddings (free) + SQLite vector search to locate files semantically instead of scanning, AST injection for precise code changes, and a task queue for autonomous execution.
+Local AI agent infrastructure for autonomous code automation. Uses **Ollama** (free, local) for embeddings + **SQLite** for vector search — zero external API cost.
 
-## Architecture
-
-```
-task.json (tasks/pending/)
-    │
-    ▼
-[Detailer]  queries VectorDB → infers TechnicalRequirements → suggestedStructure
-    │
-    ▼
-[Planner]   queries VectorDB → reads targetFile + dependency signatures → CodeContext
-    │
-    ▼
-[Worker]    writes code (from task.content, or scaffold, or AST injection)
-    │
-    ▼
-[Verifier]  lint → line limit → tests → update embeddings → git commit
-    │
-    ▼
-task.json → tasks/done/   (or tasks/failed/ on error)
-```
-
-### Agent boundaries
-
-| Agent    | Read files | Write files | Query VectorDB | Update VectorDB |
-|----------|:---:|:---:|:---:|:---:|
-| Detailer | ✓  | ✗  | ✓  | ✗  |
-| Planner  | ✓  | ✗  | ✓  | ✗  |
-| Worker   | ✗  | ✓  | ✗  | ✗  |
-| Verifier | ✓  | ✗  | ✗  | ✓  |
-
-Full rules: `rules/global.md` and `rules/agents/`.
-
-## Setup
-
-### 1. Ollama (one-time)
+## Quick start
 
 ```bash
-# install from https://ollama.com/download
+# 1. Install Ollama: https://ollama.com/download
 ollama serve
-ollama pull nomic-embed-text
+
+# 2. Install and setup (auto-installs deps, pulls model, indexes code)
+npm run setup
+
+# 3. Drop a task in tasks/pending/ and run it
+npm run process
 ```
 
-### 2. Dependencies
+That's it. Claude Code reads `CLAUDE.md` for the full workflow.
 
-```bash
-npm install
-```
+---
 
-### 3. Index the codebase
+## How it works
 
-```bash
-npm run index-codebase
-```
-
-This generates embeddings for every function and class in `src/`, stores them in `data/embeddings.db`, skips unchanged files (hash-based), and removes orphans for deleted files.
-
-## Usage
-
-### Create a task
-
-Create a JSON file in `tasks/pending/` following the naming convention:
+You describe a coding task → the agent pipeline executes it autonomously:
 
 ```
-task-{NNN}-{what-it-does}.json
+task.json  →  [Detailer]  →  [Planner]  →  [Worker]  →  [Verifier]  →  git commit
+                VectorDB        VectorDB      writes       lint + tests
+                query           + AST         code         + embeddings
 ```
 
-The `NNN` prefix (zero-padded) controls execution order — files are sorted alphabetically, so `task-001` always runs before `task-002`.
+1. **Detailer** — queries vector DB for similar patterns, infers technical requirements
+2. **Planner** — builds file context (target file content + dependency signatures)
+3. **Worker** — writes code (from `task.content`, or generated scaffold, or AST injection)
+4. **Verifier** — runs ESLint, checks line limit, runs tests, updates embeddings, commits
 
-```
-tasks/pending/
-  task-001-create-auth-service.json    ← runs first
-  task-002-update-planner-cache.json   ← runs second
-  task-003-refactor-vector-db.json     ← runs third
-```
+## Task format
 
-Example file content:
+Create `tasks/pending/task-001-[slug].json`:
 
 ```json
 {
   "id": "task-001",
   "type": "create",
   "priority": "high",
-  "targetFile": "./src/services/auth-service.ts",
-  "description": "Create JWT authentication service",
-  "dependencies": [],
-  "maxLines": 150
+  "targetFile": "./src/services/auth.ts",
+  "description": "Create JWT authentication service with sign and verify methods",
+  "dependencies": ["./src/core/config.ts"]
 }
 ```
 
-See `tasks/examples/` for all task types (`create`, `update`, `refactor`, `delete`).
+| Field | Required | Values |
+|-------|----------|--------|
+| `id` | yes | unique string |
+| `type` | yes | `create` `update` `refactor` `delete` |
+| `targetFile` | yes | relative path |
+| `description` | yes | plain text — used as embedding query |
+| `content` | no | exact code to write (agent generates scaffold if absent) |
+| `dependencies` | no | files whose signatures Planner should read |
+| `maxLines` | no | per-file limit (default: 150) |
+| `priority` | no | `low` `medium` `high` |
 
-### Run
-
-```typescript
-import { AgentOrchestrator } from './src/index.js';
-
-const orchestrator = new AgentOrchestrator();
-await orchestrator.processNext(); // picks next from tasks/pending/
-```
-
-Or directly:
-
-```typescript
-await orchestrator.executeTask(task); // without queue file management
-```
-
-### Task fields
-
-| Field | Required | Description |
-|---|---|---|
-| `id` | yes | unique identifier |
-| `type` | yes | `create` \| `update` \| `refactor` \| `delete` |
-| `targetFile` | yes | relative path to the file |
-| `description` | yes | what to do (used for embedding query) |
-| `content` | no | exact code to write; worker generates scaffold if absent |
-| `dependencies` | no | files whose signatures the Planner should load |
-| `maxLines` | no | line limit for this file (default 150) |
-| `priority` | no | `low` \| `medium` \| `high` |
-
-### Task lifecycle
-
-```
-tasks/pending/     → orchestrator picks up the first file (alphabetical)
-tasks/in_progress/ → moved here while executing (auto-cleaned after)
-tasks/failed/      → moved here on error; retry with queue.retry('task-id')
-tasks/history.jsonl → one line appended per completed task (git commit hash included)
-```
-
-Completed tasks are **deleted** after execution — the git log is the permanent record.
-`tasks/done/`, `in_progress/`, `failed/`, and `history.jsonl` are all gitignored (local only).
-
-To clean up old failed tasks (default: older than 7 days):
-
-```typescript
-orchestrator.queue.purgeOldFailed();        // 7-day default
-orchestrator.queue.purgeOldFailed(3);       // custom threshold
-```
+See `tasks/examples/` for all task types.
 
 ## Commands
 
-```bash
-npm run index-codebase   # index src/ into vector DB (incremental)
-npm run search "query"   # semantic search in vector DB
-npm run build            # compile TypeScript
-npm run lint             # ESLint
-npm run dev              # run src/demo.ts with tsx watch
+| Command | Description |
+|---------|-------------|
+| `npm run setup` | Check environment, auto-fix what's missing |
+| `npm run index` | Index `src/` into vector DB (incremental) |
+| `npm run search "query"` | Semantic search across indexed code |
+| `npm run process` | Run next task from `tasks/pending/` |
+| `npm run build` | Compile TypeScript |
+| `npm run lint` | ESLint |
+
+## Configuration
+
+Copy `.env.example` → `.env` and adjust:
+
+```
+OLLAMA_HOST=http://localhost:11434
+OLLAMA_MODEL=nomic-embed-text
+DB_PATH=./data/embeddings.db
+TASKS_DIR=./tasks
+SRC_DIR=./src
+MAX_LINES=150
+MAX_IMPORTS=4
 ```
 
 ## File limits
 
-- Max 150 non-comment lines per file
-- Max 4 import statements per file
+- Max **150 non-comment lines** per file
+- Max **4 import statements** per file
 
-Planner emits `[ARCH]` warnings when these would be exceeded. Verifier blocks the commit if they are.
+Planner warns (`[ARCH]`), Verifier blocks commit if exceeded. Override per-task with `maxLines`.
+
+## Task lifecycle
+
+```
+tasks/pending/       picked up by orchestrator (alphabetical order)
+tasks/in_progress/   running (auto-cleaned after)
+tasks/failed/        error — contains failureReason field
+tasks/history.jsonl  one entry per completed task (local only)
+```
+
+Completed tasks are deleted — the git log is the permanent record.
 
 ## Cost
 
-Everything runs locally. Zero external API cost.
-
 | Component | Tool | Cost |
-|---|---|---|
-| Embeddings | Ollama (nomic-embed-text) | $0 |
+|-----------|------|------|
+| Embeddings | Ollama nomic-embed-text | $0 |
 | Vector DB | SQLite + sqlite-vec | $0 |
 | AST parsing | @babel/parser | $0 |

@@ -1,76 +1,41 @@
 #!/usr/bin/env tsx
-/**
- * Interactive Vector Search Tool
- *
- * Search indexed code using natural language queries.
- *
- * Usage: npm run search "find authentication functions"
- */
-
 import { OllamaClient } from '../core/ollama-client.js';
 import { VectorDB } from '../core/vector-db.js';
+import { config } from '../config.js';
 
 async function searchCode(query: string, limit = 10): Promise<void> {
-  console.log('╔═══════════════════════════════════════════════════════════╗');
-  console.log('║              SEMANTIC CODE SEARCH                         ║');
-  console.log('╚═══════════════════════════════════════════════════════════╝');
-  console.log('');
-  console.log(`Query: "${query}"`);
-  console.log('');
-
   const ollama = new OllamaClient();
-  const vectorDB = new VectorDB();
+  const vectorDB = new VectorDB(config.db.path);
 
-  // Health check
-  const healthy = await ollama.health();
-  if (!healthy) {
-    console.error('❌ Ollama service not running. Start with: ollama serve');
+  if (!(await ollama.health())) {
+    console.error('Ollama not running. Start with: ollama serve');
     process.exit(1);
   }
 
-  // Generate embedding for query
-  console.log('🔍 Generating query embedding...');
-  const queryEmbedding = await ollama.embed(query);
-
-  // Search
-  console.log('🔎 Searching vector database...');
-  const results = vectorDB.search(queryEmbedding, limit);
+  const results = vectorDB.search(await ollama.embed(query), limit);
 
   if (results.length === 0) {
-    console.log('');
-    console.log('⚠️  No results found');
-    console.log('');
-    console.log('Tip: Run "npm run index-codebase" first to index your code');
+    console.log('No results. Run "npm run index" first to index your code.');
     vectorDB.close();
     return;
   }
 
-  console.log('');
-  console.log(`📊 Found ${results.length} matches:`);
-  console.log('');
+  console.log(`\nQuery: "${query}" — ${results.length} matches:\n`);
 
-  results.forEach((result, index) => {
-    const metadata = result.metadata as any;
-    console.log(`${index + 1}. ${metadata.type}: ${metadata.name}`);
-    console.log(`   File: ${result.filePath}`);
-    if (metadata.dependencies && metadata.dependencies.length > 0) {
-      console.log(`   Dependencies: ${metadata.dependencies.join(', ')}`);
-    }
-    console.log('');
+  results.forEach((result, i) => {
+    const meta = result.metadata as any;
+    const deps = meta.dependencies?.length ? `  deps: ${meta.dependencies.join(', ')}` : '';
+    console.log(`${i + 1}. [${meta.type}] ${meta.name}`);
+    console.log(`   ${result.filePath}${deps ? '\n' + deps : ''}`);
   });
 
   vectorDB.close();
 }
 
-// Execute
 const query = process.argv[2];
-
 if (!query) {
-  console.error('Usage: npm run search "your query here"');
+  console.error('Usage: npm run search "your query"');
   process.exit(1);
 }
 
-searchCode(query).catch(error => {
-  console.error('❌ Search failed:', error);
-  process.exit(1);
-});
+searchCode(query).catch(err => { console.error('Search failed:', err); process.exit(1); });

@@ -3,21 +3,19 @@ import { readFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { OllamaClient } from '../core/ollama-client.js';
 import { VectorDB } from '../core/vector-db.js';
+import { contentHash } from '../utils/index.js';
+import { config } from '../config.js';
 import type { Task, AgentResult, EmbeddingRecord } from '../types/index.js';
 
 export class VerifierAgent {
-  private ollama: OllamaClient;
-  private vectorDb: VectorDB;
+  constructor(
+    private ollama: OllamaClient,
+    private vectorDb: VectorDB
+  ) {}
 
-  constructor() {
-    this.ollama = new OllamaClient();
-    this.vectorDb = new VectorDB();
-  }
-
-  async verify(task: Task, workerResult: AgentResult): Promise<AgentResult> {
+  async verify(task: Task, _workerResult: AgentResult): Promise<AgentResult> {
     console.log('[VERIFIER] Starting verification:', task.id);
 
-    // delete tasks only need DB cleanup, no file checks
     if (task.type === 'delete') {
       this.vectorDb.deleteByFilePath(task.targetFile);
       return { success: true, agentType: 'verifier', output: { deleted: true } };
@@ -32,26 +30,15 @@ export class VerifierAgent {
         return {
           success: false,
           agentType: 'verifier',
-          error: [lintCheck.error, lineLimitCheck.error, testCheck.error]
-            .filter(Boolean)
-            .join(' | ')
+          error: [lintCheck.error, lineLimitCheck.error, testCheck.error].filter(Boolean).join(' | ')
         };
       }
 
-      // tests pass → safe to update embeddings
       await this.refreshEmbeddings(task.targetFile);
 
-      return {
-        success: true,
-        agentType: 'verifier',
-        output: { lintCheck, lineLimitCheck, testCheck, embeddingsRefreshed: true }
-      };
+      return { success: true, agentType: 'verifier', output: { lintCheck, lineLimitCheck, testCheck, embeddingsRefreshed: true } };
     } catch (error) {
-      return {
-        success: false,
-        agentType: 'verifier',
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return { success: false, agentType: 'verifier', error: error instanceof Error ? error.message : String(error) };
     }
   }
 
@@ -65,23 +52,18 @@ export class VerifierAgent {
   }
 
   private checkLineLimit(filePath: string): { success: boolean; error?: string } {
-    const content = readFileSync(filePath, 'utf-8');
-    const lines = content.split('\n').filter(l => l.trim() && !l.trim().startsWith('//')).length;
+    const lines = readFileSync(filePath, 'utf-8')
+      .split('\n')
+      .filter(l => l.trim() && !l.trim().startsWith('//')).length;
 
-    if (lines > 150) {
-      return { success: false, error: `Line limit exceeded: ${lines}/150` };
-    }
-
-    return { success: true };
+    return lines > config.limits.maxLines
+      ? { success: false, error: `Line limit exceeded: ${lines}/${config.limits.maxLines}` }
+      : { success: true };
   }
 
   private runTests(filePath: string): { success: boolean; error?: string } {
     const testFile = this.findTestFile(filePath);
-
-    if (!testFile) {
-      console.warn('[VERIFIER] No test file found for', filePath, '— skipping test run');
-      return { success: true };
-    }
+    if (!testFile) return { success: true };
 
     try {
       execSync(`node --import tsx/esm "${testFile}"`, { stdio: 'pipe' });
@@ -98,34 +80,23 @@ export class VerifierAgent {
       `${base}.spec.ts`,
       join(dirname(filePath), '__tests__', filePath.split('/').pop()!.replace(/\.ts$/, '.test.ts'))
     ];
-
-    for (const candidate of candidates) {
-      if (existsSync(candidate)) return candidate;
-    }
-
-    return null;
+    return candidates.find(c => existsSync(c)) ?? null;
   }
 
   private async refreshEmbeddings(filePath: string): Promise<void> {
     const content = readFileSync(filePath, 'utf-8');
-    const currentHash = VectorDB.contentHash(content);
+    const hash = contentHash(content);
 
-    if (!this.vectorDb.hasChanged(filePath, currentHash)) {
-      console.log('[VERIFIER] Embeddings up-to-date, skipping regeneration for', filePath);
+    if (!this.vectorDb.hasChanged(filePath, hash)) {
+      console.log('[VERIFIER] Embeddings up-to-date:', filePath);
       return;
     }
 
     const embedding = await this.ollama.embed(content);
-
     const record: EmbeddingRecord = {
-      id: filePath,
-      filePath,
-      content,
-      embedding,
-      metadata: { updatedAt: new Date().toISOString() }
+      id: filePath, filePath, content, embedding, metadata: { updatedAt: new Date().toISOString() }
     };
-
     this.vectorDb.insert(record);
-    console.log('[VERIFIER] Embeddings refreshed for', filePath);
+    console.log('[VERIFIER] Embeddings refreshed:', filePath);
   }
 }

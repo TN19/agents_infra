@@ -1,26 +1,18 @@
 {
   "name": "agents-infra",
   "version": "1.0.0",
-  "description": "Local autonomous AI indexing and automation infrastructure with zero-token embeddings",
+  "description": "Local AI agent infrastructure with vector database indexing for token-efficient code retrieval",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
+    "setup": "tsx src/scripts/setup.ts",
+    "index": "tsx src/scripts/index-codebase.ts",
+    "search": "tsx src/scripts/search-embeddings.ts",
+    "process": "tsx src/cli.ts",
     "build": "tsc",
-    "dev": "tsx watch src/index.ts",
-    "start": "node dist/index.js",
-    "lint": "eslint src --ext .ts",
-    "test": "node --test",
-    "index-codebase": "tsx src/scripts/index-codebase.ts",
-    "search": "tsx src/scripts/search-embeddings.ts"
+    "lint": "eslint src --ext .ts"
   },
-  "keywords": [
-    "ai",
-    "embeddings",
-    "ast",
-    "automation",
-    "ollama"
-  ],
-  "author": "",
+  "keywords": ["ai", "embeddings", "vector-db", "ollama"],
   "license": "MIT",
   "devDependencies": {
     "@types/babel__traverse": "^7.28.0",

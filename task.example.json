@@ -1,8 +1,0 @@
-{
-  "id": "task-001",
-  "type": "create",
-  "targetFile": "./src/example.ts",
-  "description": "Create a simple calculator module with add and subtract functions",
-  "dependencies": [],
-  "maxLines": 150
-}

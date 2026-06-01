@@ -1,8 +1,10 @@
+import { config } from '../config.js';
+
 export class OllamaClient {
   private baseUrl: string;
   private model: string;
 
-  constructor(baseUrl = 'http://localhost:11434', model = 'nomic-embed-text') {
+  constructor(baseUrl = config.ollama.host, model = config.ollama.model) {
     this.baseUrl = baseUrl;
     this.model = model;
   }
@@ -24,8 +26,7 @@ export class OllamaClient {
 
   async health(): Promise<boolean> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/tags`);
-      return response.ok;
+      return (await fetch(`${this.baseUrl}/api/tags`)).ok;
     } catch {
       return false;
     }

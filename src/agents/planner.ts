@@ -2,27 +2,23 @@ import { readFileSync } from 'fs';
 import { ASTParser } from '../core/ast-parser.js';
 import { OllamaClient } from '../core/ollama-client.js';
 import { VectorDB } from '../core/vector-db.js';
-import type { Task, CodeContext, AgentResult, EmbeddingRecord } from '../types/index.js';
+import { summarizeRecords } from '../utils/index.js';
+import { config } from '../config.js';
+import type { Task, CodeContext, AgentResult } from '../types/index.js';
 
 export class PlannerAgent {
-  private parser: ASTParser;
-  private ollama: OllamaClient;
-  private vectorDb: VectorDB;
-
-  constructor() {
-    this.parser = new ASTParser();
-    this.ollama = new OllamaClient();
-    this.vectorDb = new VectorDB();
-  }
+  constructor(
+    private ollama: OllamaClient,
+    private vectorDb: VectorDB,
+    private astParser: ASTParser
+  ) {}
 
   async plan(task: Task): Promise<AgentResult> {
     console.log('[PLANNER] Starting task analysis:', task.id);
 
     try {
-      // query vector DB first to find similar patterns without file scanning
       const similarRecords = await this.querySimilarContext(task);
-      const similarFiles = this.summarizeSimilarFiles(similarRecords);
-
+      const similarFiles = summarizeRecords(similarRecords);
       const context = this.buildContext(task, similarFiles);
       const archDecisions = this.evaluateArchitecturalTriggers(task, context);
 
@@ -33,72 +29,35 @@ export class PlannerAgent {
         metrics: { archDecisions }
       };
     } catch (error) {
-      return {
-        success: false,
-        agentType: 'planner',
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return { success: false, agentType: 'planner', error: error instanceof Error ? error.message : String(error) };
     }
   }
 
-  private async querySimilarContext(task: Task): Promise<EmbeddingRecord[]> {
+  private async querySimilarContext(task: Task) {
     try {
-      const embedding = await this.ollama.embed(task.description);
-      return this.vectorDb.search(embedding, 5);
+      return this.vectorDb.search(await this.ollama.embed(task.description), 5);
     } catch {
-      // if ollama is down or DB empty, continue without similar context
       return [];
     }
-  }
-
-  private summarizeSimilarFiles(
-    records: EmbeddingRecord[]
-  ): Array<{ filePath: string; relevantNodes: string[] }> {
-    const map = new Map<string, string[]>();
-    for (const r of records) {
-      const meta = r.metadata as any;
-      const nodes = map.get(r.filePath) ?? [];
-      if (meta.name) nodes.push(meta.name);
-      map.set(r.filePath, nodes);
-    }
-    return Array.from(map.entries()).map(([filePath, relevantNodes]) => ({ filePath, relevantNodes }));
   }
 
   private buildContext(
     task: Task,
     similarFiles: Array<{ filePath: string; relevantNodes: string[] }>
   ): CodeContext {
-    const targetContent = this.readTargetFile(task.targetFile);
-    const dependencies = this.extractDependencySignatures(task);
+    let fullContent = '';
+    try { fullContent = readFileSync(task.targetFile, 'utf-8'); } catch { /* new file */ }
 
-    return {
-      targetFile: task.targetFile,
-      fullContent: targetContent,
-      dependencies,
-      similarPatterns: similarFiles
-    };
-  }
-
-  private readTargetFile(filePath: string): string {
-    try {
-      return readFileSync(filePath, 'utf-8');
-    } catch {
-      return '';
-    }
-  }
-
-  private extractDependencySignatures(task: Task): Array<{ filePath: string; signatures: string[] }> {
-    if (!task.dependencies) return [];
-
-    return task.dependencies.map(dep => {
+    const dependencies = (task.dependencies ?? []).map(dep => {
       try {
-        const nodes = this.parser.parseFile(dep);
-        const signatures = nodes.map(n => n.signature ?? `${n.type}: ${n.name}`);
+        const signatures = this.astParser.parseFile(dep).map(n => n.signature ?? `${n.type}: ${n.name}`);
         return { filePath: dep, signatures };
       } catch {
         return { filePath: dep, signatures: [] };
       }
     });
+
+    return { targetFile: task.targetFile, fullContent, dependencies, similarPatterns: similarFiles };
   }
 
   private evaluateArchitecturalTriggers(task: Task, context: CodeContext): string[] {
@@ -106,19 +65,19 @@ export class PlannerAgent {
     const currentLines = context.fullContent.split('\n').length;
     const estimatedNewLines = task.description.split('\n').length * 2;
 
-    if (currentLines + estimatedNewLines > (task.maxLines ?? 150)) {
+    if (currentLines + estimatedNewLines > (task.maxLines ?? config.limits.maxLines)) {
       decisions.push(
-        `[ARCH] File segmentation required: ${task.targetFile} will exceed limit ` +
+        `[ARCH] File will exceed line limit: ${task.targetFile} ` +
         `(current: ${currentLines}, est. new: ${estimatedNewLines})`
       );
     }
 
-    const importCount = this.parser.extractDependencies(task.targetFile).length;
-    if (importCount > 4) {
-      decisions.push(
-        `[ARCH] Coupling reduction required: ${task.targetFile} has ${importCount} imports (limit: 4)`
-      );
-    }
+    try {
+      const importCount = this.astParser.extractDependencies(task.targetFile).length;
+      if (importCount > config.limits.maxImports) {
+        decisions.push(`[ARCH] Too many imports: ${task.targetFile} has ${importCount} (limit: ${config.limits.maxImports})`);
+      }
+    } catch { /* file may not exist */ }
 
     return decisions;
   }
